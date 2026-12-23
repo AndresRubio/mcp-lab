@@ -2,7 +2,7 @@
 # Smoke-test OpsDesk over stdio with the MCP Inspector CLI: list tools, call one.
 set -euo pipefail
 
-INSPECTOR_VERSION="2.10.1"
+INSPECTOR_VERSION="2.20.0"
 inspect() {
   npx -y "@modelcontextprotocol/inspector@${INSPECTOR_VERSION}" --cli uv run opsdesk-server "$@"
 }

@@ -6,7 +6,7 @@ Targets **MCP spec 2026-07-28** (stateless MCP) while staying compatible with 20
 | Milestone | Status | What it shows |
 |---|---|---|
 | M1 OpsDesk server | ✅ `m1` (Claude Code hookup unverified) | Official Python SDK v2, MRTR (multi round-trip request) elicitation, `server/discover`, cache hints, `subscriptions/listen` |
-| M2a MCP gateway core | ✅ `m2a` | FastMCP 4.1 proxy per backend, YAML registry (tools off by default, hot reload), PII (personally identifiable information) redaction of results, resource reads and prompts, per-caller rate limits, OpenAPI backend |
+| M2a MCP gateway core | ✅ `m2a` | FastMCP 4.2 proxy per backend, YAML registry (tools off by default, hot reload), PII (personally identifiable information) redaction of results, resource reads and prompts, per-caller rate limits, OpenAPI backend |
 | M2b MCP gateway auth | planned | OAuth (Open Authorization) 2.1 with a local auth server, CIMD (Client ID Metadata Documents) clients, `iss` validation, per-server/per-tool access, token-subject callers |
 | M2c MCP gateway scale & observability | planned | Omni discovery meta-tools, response projection, OTel (OpenTelemetry) traces to Jaeger |
 | M3 Evals | planned | Tool-selection accuracy: direct vs discovery vs Code Mode |
@@ -51,7 +51,7 @@ afterwards with `claude mcp remove opsdesk`.
 ## Gateway
 
 `packages/mcp-gateway` puts every registered MCP server behind one endpoint, `/<name>/mcp`, built on
-FastMCP 4.1's proxy. `packages/mcp-gateway/registry.yaml` is the control plane: a tool the registry
+FastMCP 4.2's proxy. `packages/mcp-gateway/registry.yaml` is the control plane: a tool the registry
 does not list is hidden, and a listed tool stays disabled unless it says `enabled: true`. The demo
 registry fronts OpsDesk (stdio) and Pager, a small OpenAPI HTTP API whose on-call contacts are e-mail
 addresses that the gateway redacts.
@@ -124,7 +124,7 @@ revisit. See [`docs/notes/m2a.md`](docs/notes/m2a.md) for the design and its kno
 | Contract (in-memory) | `uv run pytest` | every tool/resource/prompt, MRTR rounds, error codes |
 | Transport | `uv run pytest -k transport` | stdio + Streamable HTTP, version negotiation, required headers |
 | Gateway | `uv run pytest packages/mcp-gateway` | registry, redaction, rate limits, MRTR and progress through the proxy, in-process HTTP, a `serve` subprocess end to end |
-| Conformance | `./scripts/conformance.sh` | official conformance suite (6 applicable 2025-11-25 scenarios; none exist yet for 2026-07-28) |
+| Conformance | `./scripts/conformance.sh` | official conformance suite (6 applicable 2025-11-25 scenarios; its 2026-07-28 ones are not run yet) |
 | Smoke | `./scripts/inspector-smoke.sh` | MCP Inspector CLI over stdio |
 | Freshness | `bash scripts/freshness.sh` | flags each pin behind its latest release: the spec date, `mcp`, `fastmcp`, the conformance suite and the Inspector (CI runs it monthly) |
 
