@@ -8,6 +8,7 @@ from contextlib import AsyncExitStack, asynccontextmanager
 from pathlib import Path
 from typing import Any, cast
 
+import fastmcp
 import httpx2
 from fastmcp import FastMCP
 from fastmcp.client.transports import ClientTransport, StdioTransport
@@ -38,7 +39,11 @@ def build_gateway_servers(
 
     `create_proxy` (not a hand-built `ProxyClient`, which defaults to the legacy era) makes each
     backend request mirror the front client's protocol era, so MRTR rounds pass straight through.
+
+    `subscriptions/listen` is turned off for the whole process. FastMCP serves it by default, but its
+    proxy never forwards a backend's events, so a client would hold a stream that stays silent.
     """
+    fastmcp.settings.enable_subscriptions_listen = False  # read when each server is created
     servers: dict[str, FastMCP] = {}
     for name, target in targets.items():
         server = create_proxy(target, name=f"gateway/{name}")

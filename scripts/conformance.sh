@@ -1,11 +1,13 @@
 #!/usr/bin/env bash
 # Run the official MCP conformance suite against OpsDesk over Streamable HTTP.
-# conformance 0.1.16 has no 2026-07-28 scenarios yet, so this exercises OpsDesk's
-# backward-compatible 2025-11-25 path. Scenarios that need the suite's own fixture
-# tools (images, sampling, ...) are not applicable to a domain server and are skipped.
+# This exercises OpsDesk's backward-compatible 2025-11-25 path. The suite has tested
+# 2026-07-28 by default since 0.2.0, so the older revision is named; running the newer
+# one as well is still to do. Scenarios that need the suite's own fixture tools (images,
+# sampling, ...) are not applicable to a domain server and are skipped.
 set -euo pipefail
 
-CONFORMANCE_VERSION="0.1.16"
+CONFORMANCE_VERSION="0.2.0"
+SPEC_VERSION="2025-11-25"
 PORT="${PORT:-18765}"
 URL="http://localhost:${PORT}/mcp"
 SCENARIOS=(
@@ -51,5 +53,5 @@ mkdir -p tests/conformance/results
 for scenario in "${SCENARIOS[@]}"; do
   echo "== ${scenario}"
   npx -y "@modelcontextprotocol/conformance@${CONFORMANCE_VERSION}" server \
-    --url "$URL" --scenario "$scenario" -o tests/conformance/results
+    --url "$URL" --spec-version "$SPEC_VERSION" --scenario "$scenario" -o tests/conformance/results
 done
