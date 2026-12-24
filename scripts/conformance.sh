@@ -2,8 +2,8 @@
 # Run the official MCP conformance suite against OpsDesk over Streamable HTTP.
 # It runs once for each spec revision OpsDesk speaks: 2026-07-28, and 2025-11-25 for older
 # clients. Scenarios that need the suite's own fixture tools (images, sampling, ...) are not
-# applicable to a domain server and are skipped. Four checks inside server-stateless need one
-# as well; tests/conformance/expected-failures.yml names them.
+# applicable to a domain server and are skipped. Four checks inside server-stateless fail
+# for lack of one; tests/conformance/expected-failures.yml names them.
 set -euo pipefail
 
 CONFORMANCE_VERSION="0.2.0"
@@ -11,6 +11,8 @@ PORT="${PORT:-18765}"
 URL="http://localhost:${PORT}/mcp"
 SCENARIOS_2025_11_25=(
   server-initialize
+  server-session-lifecycle
+  server-sse-multiple-streams
   ping
   tools-list
   resources-list
@@ -19,9 +21,11 @@ SCENARIOS_2025_11_25=(
 )
 SCENARIOS_2026_07_28=(
   server-stateless
+  server-sse-multiple-streams
   http-header-validation
   caching
   sep-2164-resource-not-found
+  input-required-result-unsupported-methods
   tools-list
   resources-list
   prompts-list
