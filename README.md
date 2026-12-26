@@ -124,7 +124,7 @@ revisit. See [`docs/notes/m2a.md`](docs/notes/m2a.md) for the design and its kno
 | Contract (in-memory) | `uv run pytest` | every tool/resource/prompt, MRTR rounds, error codes |
 | Transport | `uv run pytest -k transport` | stdio + Streamable HTTP, version negotiation, required headers |
 | Gateway | `uv run pytest packages/mcp-gateway` | registry, redaction, rate limits, MRTR and progress through the proxy, in-process HTTP, a `serve` subprocess end to end |
-| Conformance | `./scripts/conformance.sh` | official conformance suite (6 applicable 2025-11-25 scenarios; its 2026-07-28 ones are not run yet) |
+| Conformance | `./scripts/conformance.sh` | official conformance suite: the applicable scenarios for 2026-07-28 (10) and 2025-11-25 (8) |
 | Smoke | `./scripts/inspector-smoke.sh` | MCP Inspector CLI over stdio |
 | Freshness | `bash scripts/freshness.sh` | flags each pin behind its latest release: the spec date, `mcp`, `fastmcp`, the conformance suite and the Inspector (CI runs it monthly) |
 
