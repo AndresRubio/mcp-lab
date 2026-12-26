@@ -1,0 +1,10 @@
+# Checks that OpsDesk is expected to fail in scripts/conformance.sh. Each one calls a test tool of
+# the suite's own, which a domain server does not have. An entry excuses a single check: any other
+# failure or warning in the scenario still fails the script, and so does an entry that starts passing.
+server:
+  # Calls test_missing_capability. test_restart_mrtr.py covers the -32021 rule with restart_service.
+  - server-stateless:sep-2575-server-rejects-undeclared-capability
+  - server-stateless:sep-2575-missing-capability-http-400
+  # Call test_trigger_tool_change and test_trigger_prompt_change. OpsDesk's lists never change.
+  - server-stateless:sep-2575-server-sends-tools-list-changed-on-subscription
+  - server-stateless:sep-2575-server-sends-prompts-list-changed-on-subscription
