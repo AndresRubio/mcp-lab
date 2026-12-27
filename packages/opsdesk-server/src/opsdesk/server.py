@@ -1,7 +1,7 @@
 """OpsDesk MCP server, built directly on the official MCP Python SDK v2 (`MCPServer`).
 
 No `from __future__ import annotations` here: MCPServer evaluates tool signatures when they are
-registered, and stringified annotations cannot see resolvers local to `build_server`.
+registered, and stringified annotations cannot see resolvers local to the registering function.
 """
 
 from typing import Annotated
@@ -61,24 +61,15 @@ class DiagnosticsReport(BaseModel):
 DIAGNOSTIC_CHECKS = ("connectivity", "error-rate", "latency")
 
 
-def build_server(store: OpsDeskStore | None = None) -> MCPServer:
-    """Build an OpsDesk server over `store` (a fresh seed store by default)."""
-    store = store if store is not None else seed_store()
-    server = MCPServer(
-        name="opsdesk",
-        title="OpsDesk",
-        version=__version__,
-        instructions="Incident and on-call tools. Always check service status before restarting.",
-        cache_hints=CACHE_HINTS,
-    )
+def _require_service(store: OpsDeskStore, name: str) -> Service:
+    try:
+        return store.service(name)
+    except UnknownServiceError:
+        known = ", ".join(sorted(store.services))
+        raise ToolError(f"Unknown service '{name}'. Known services: {known}.") from None
 
-    def require_service(name: str) -> Service:
-        try:
-            return store.service(name)
-        except UnknownServiceError:
-            known = ", ".join(sorted(store.services))
-            raise ToolError(f"Unknown service '{name}'. Known services: {known}.") from None
 
+def _register_read_tools(server: MCPServer, store: OpsDeskStore) -> None:
     @server.tool(annotations=ToolAnnotations(read_only_hint=True, open_world_hint=False))
     def list_incidents(status: IncidentStatus | None = None) -> IncidentList:
         """List incidents, optionally filtered by status ('open' or 'resolved')."""
@@ -87,12 +78,14 @@ def build_server(store: OpsDeskStore | None = None) -> MCPServer:
     @server.tool(annotations=ToolAnnotations(read_only_hint=True, open_world_hint=False))
     def get_service_status(service: str) -> Service:
         """Get the current state of a service (healthy, degraded or down)."""
-        return require_service(service)
+        return _require_service(store, service)
 
+
+def _register_action_tools(server: MCPServer, store: OpsDeskStore) -> None:
     def confirm_restart(service: str) -> Elicit[RestartConfirmation]:
         # Resolver: runs before the tool body. Validating here means we never ask the user
         # to confirm a restart of a service that does not exist.
-        svc = require_service(service)
+        svc = _require_service(store, service)
         message = f"Restart '{service}' (currently {svc.state})? This interrupts traffic."
         return Elicit(message, RestartConfirmation)
 
@@ -107,7 +100,7 @@ def build_server(store: OpsDeskStore | None = None) -> MCPServer:
         if isinstance(confirmation, AcceptedElicitation) and confirmation.data.confirm:
             svc = store.restart(service)
             return RestartOutcome(service=service, restarted=True, state=svc.state)
-        return RestartOutcome(service=service, restarted=False, state=require_service(service).state)
+        return RestartOutcome(service=service, restarted=False, state=_require_service(store, service).state)
 
     @server.tool(annotations=ToolAnnotations(read_only_hint=True, open_world_hint=False))
     async def run_diagnostics(service: str, ctx: Context) -> DiagnosticsReport:
@@ -115,7 +108,7 @@ def build_server(store: OpsDeskStore | None = None) -> MCPServer:
 
         The checks are simulated: each verdict is derived from the service's current state.
         """
-        svc = require_service(service)
+        svc = _require_service(store, service)
         verdict = "ok" if svc.state == "healthy" else "needs attention"
         checks: list[str] = []
         for step, check in enumerate(DIAGNOSTIC_CHECKS, start=1):
@@ -128,11 +121,13 @@ def build_server(store: OpsDeskStore | None = None) -> MCPServer:
     )
     async def update_runbook(service: str, markdown: str, ctx: Context) -> str:
         """Replace a service's runbook. Subscribers of runbook://{service} are notified."""
-        require_service(service)
+        _require_service(store, service)
         store.runbooks[service] = markdown
         await ctx.notify_resource_updated(f"runbook://{service}")
         return f"Runbook for '{service}' updated."
 
+
+def _register_resources(server: MCPServer, store: OpsDeskStore) -> None:
     @server.resource(
         "runbook://{service}", name="runbook", title="Service runbook", mime_type="text/markdown"
     )
@@ -143,6 +138,8 @@ def build_server(store: OpsDeskStore | None = None) -> MCPServer:
         except KeyError:
             raise ResourceNotFoundError(f"No runbook for service '{service}'.") from None
 
+
+def _register_prompts(server: MCPServer, store: OpsDeskStore) -> None:
     @server.prompt(title="Postmortem draft")
     def postmortem(incident_id: str) -> str:
         """Draft a blameless postmortem for an incident."""
@@ -157,4 +154,20 @@ def build_server(store: OpsDeskStore | None = None) -> MCPServer:
             "Sections: Summary, Impact, Timeline, Root cause, Action items."
         )
 
+
+def build_server(store: OpsDeskStore | None = None) -> MCPServer:
+    """Build an OpsDesk server over `store` (a fresh seed store by default)."""
+    store = store if store is not None else seed_store()
+    server = MCPServer(
+        name="opsdesk",
+        title="OpsDesk",
+        version=__version__,
+        instructions="Incident and on-call tools. Always check service status before restarting.",
+        cache_hints=CACHE_HINTS,
+    )
+    # Registration order is the order `tools/list` returns.
+    _register_read_tools(server, store)
+    _register_action_tools(server, store)
+    _register_resources(server, store)
+    _register_prompts(server, store)
     return server
