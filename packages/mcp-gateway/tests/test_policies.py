@@ -227,7 +227,7 @@ async def test_replayed_request_state_cannot_exceed_the_rate_limit(
     # replaying one is possible. Each replay that executes must count; once the window is used up
     # the replays are rejected before they reach the backend. `payments` is already healthy, so its
     # confirmation question stays the same across restarts.
-    async with Client(limited, client_info=_as("mallory")) as client:
+    async with Client(limited, client_info=_as("mallory"), elicitation_handler=_confirm) as client:
         first = await client.session.call_tool(
             "restart_service", {"service": "payments"}, allow_input_required=True
         )
@@ -330,9 +330,13 @@ async def test_embedded_resources_and_resource_links_in_prompts_are_redacted(con
     assert isinstance(embedded.content, mt.EmbeddedResource)
     assert isinstance(embedded.content.resource, mt.TextResourceContents)
     assert embedded.content.resource.text == "Owner: [REDACTED:email]"
-    # FastMCP's prompt Message has no ResourceLink arm, so the proxy flattens the link to JSON text.
-    assert isinstance(link.content, mt.TextContent)
-    assert '"uri":"mailto:[REDACTED:email]"' in link.content.text
+    assert isinstance(link.content, mt.ResourceLink)
+    assert (link.content.name, link.content.title, link.content.description, link.content.uri) == (
+        "[REDACTED:email]",
+        "Card for [REDACTED:email]",
+        "Write to [REDACTED:email]",
+        "mailto:[REDACTED:email]",
+    )
     assert EMAIL_TAIL not in result.model_dump_json()
 
 
@@ -382,7 +386,7 @@ async def test_concurrent_replays_cannot_race_past_the_rate_limit(
 ) -> None:
     # The slot is taken before the call is forwarded, so replays in flight together cannot all
     # pass the check before any of them is counted.
-    async with Client(limited, client_info=_as("mallory")) as client:
+    async with Client(limited, client_info=_as("mallory"), elicitation_handler=_confirm) as client:
         first = await client.session.call_tool(
             "restart_service", {"service": "payments"}, allow_input_required=True
         )

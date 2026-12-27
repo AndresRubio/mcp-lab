@@ -1,7 +1,7 @@
 # M2a notes: the gateway core
 
 ## The one-line version
-One endpoint per backend (`/<name>/mcp`), each a FastMCP 4.1 proxy. A reviewed YAML registry decides
+One endpoint per backend (`/<name>/mcp`), each a FastMCP 4.2 proxy. A reviewed YAML registry decides
 which tools exist, and middleware redacts e-mail addresses in results, resource reads and prompts,
 and rate-limits each caller.
 
@@ -239,11 +239,13 @@ check unless its Host header is loopback. Binding beyond loopback should therefo
   the API (`test_spec_matches_the_routes_and_success_statuses`).
 
 ## Known gaps (the ones naming a `test_known_gap_` test are pinned by it)
-- `subscriptions/listen` is not proxied. FastMCP 4.1's low-level server registers no handler, so the
-  client gets `Method not found`, and OpsDesk's runbook-updated events never reach it
-  (`test_known_gap_subscriptions_listen_is_not_proxied`). A workaround exists (register the SDK's
-  `ListenHandler` on the private `_mcp_server` and bridge an upstream listen). Registering the handler
-  alone already turns the test red: that mutation was run, and the test fails with `DID NOT RAISE`.
+- `subscriptions/listen` is not proxied: the client gets `Method not found`, and OpsDesk's
+  runbook-updated events never reach it (`test_known_gap_subscriptions_listen_is_not_proxied`).
+  FastMCP serves listen streams by default since 4.2.5, but its proxy does not forward the backend's
+  events. With 4.2.11 a client could subscribe to a runbook through the gateway, update it, and
+  receive nothing. `build_gateway_servers` therefore turns `enable_subscriptions_listen` off, which
+  also stops the gateway advertising `resources.subscribe`. Closing the gap means bridging an
+  upstream listen; turning the setting back on is not enough.
 - Upstream cache hints are dropped. OpsDesk answers `tools/list` with `ttlMs: 60000, public`; the
   gateway answers `ttlMs: 0, private` (`test_known_gap_upstream_cache_hints_are_dropped`). The gateway
   could declare its own hint (`create_proxy(..., cache_ttl=60, cache_scope="public")`; that mutation

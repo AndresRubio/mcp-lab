@@ -253,7 +253,7 @@ async def test_rate_limits_are_per_caller_over_http(
         ]
 
 
-# Known gaps of FastMCP 4.1's proxy. These pin today's behaviour so docs/notes/m2a.md cannot
+# Known gaps of FastMCP 4.2's proxy. These pin today's behaviour so docs/notes/m2a.md cannot
 # silently go stale: if one starts failing, the gap closed and the notes need an update.
 
 
@@ -262,6 +262,9 @@ async def test_known_gap_subscriptions_listen_is_not_proxied(app: Starlette) -> 
         httpx2.AsyncClient(transport=StreamingASGITransport(app), base_url=BASE) as http,
         SDKClient(streamable_http_client(f"{BASE}/opsdesk/mcp", http_client=http)) as client,
     ):
+        # Not advertised either: a client that trusts the capabilities never tries.
+        resources = client.server_capabilities.resources
+        assert resources is not None and not resources.subscribe
         with pytest.raises(MCPError, match="Method not found"):
             async with client.listen(resource_subscriptions=["runbook://api"]):
                 pass

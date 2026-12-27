@@ -1,16 +1,31 @@
 #!/usr/bin/env bash
 # Run the official MCP conformance suite against OpsDesk over Streamable HTTP.
-# conformance 0.1.16 has no 2026-07-28 scenarios yet, so this exercises OpsDesk's
-# backward-compatible 2025-11-25 path. Scenarios that need the suite's own fixture
-# tools (images, sampling, ...) are not applicable to a domain server and are skipped.
+# It runs once for each spec revision OpsDesk speaks: 2026-07-28, and 2025-11-25 for older
+# clients. Scenarios that need the suite's own fixture tools (images, sampling, ...) are not
+# applicable to a domain server and are skipped. Four checks inside server-stateless fail
+# for lack of one; tests/conformance/expected-failures.yml names them.
 set -euo pipefail
 
-CONFORMANCE_VERSION="0.1.16"
+CONFORMANCE_VERSION="0.2.0"
 PORT="${PORT:-18765}"
 URL="http://localhost:${PORT}/mcp"
-SCENARIOS=(
+SCENARIOS_2025_11_25=(
   server-initialize
+  server-session-lifecycle
+  server-sse-multiple-streams
   ping
+  tools-list
+  resources-list
+  prompts-list
+  dns-rebinding-protection
+)
+SCENARIOS_2026_07_28=(
+  server-stateless
+  server-sse-multiple-streams
+  http-header-validation
+  caching
+  sep-2164-resource-not-found
+  input-required-result-unsupported-methods
   tools-list
   resources-list
   prompts-list
@@ -47,9 +62,18 @@ if [ "$started" -ne 1 ]; then
   exit 1
 fi
 
+# run_scenarios SPEC_VERSION SCENARIO...
+run_scenarios() {
+  local spec_version="$1" scenario
+  shift
+  for scenario in "$@"; do
+    echo "== ${spec_version} ${scenario}"
+    npx -y "@modelcontextprotocol/conformance@${CONFORMANCE_VERSION}" server \
+      --url "$URL" --spec-version "$spec_version" --scenario "$scenario" \
+      --expected-failures tests/conformance/expected-failures.yml -o tests/conformance/results
+  done
+}
+
 mkdir -p tests/conformance/results
-for scenario in "${SCENARIOS[@]}"; do
-  echo "== ${scenario}"
-  npx -y "@modelcontextprotocol/conformance@${CONFORMANCE_VERSION}" server \
-    --url "$URL" --scenario "$scenario" -o tests/conformance/results
-done
+run_scenarios 2025-11-25 "${SCENARIOS_2025_11_25[@]}"
+run_scenarios 2026-07-28 "${SCENARIOS_2026_07_28[@]}"
