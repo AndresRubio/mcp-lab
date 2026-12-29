@@ -1,6 +1,6 @@
 import re
 import sys
-from collections.abc import Callable
+from collections.abc import AsyncIterator, Callable
 from contextlib import AbstractContextManager
 from typing import Any
 
@@ -48,6 +48,42 @@ async def test_each_app_instance_has_its_own_pages() -> None:
         await ca.post("/pages", json={"service": "api", "message": "x"})
     async with httpx2.AsyncClient(transport=httpx2.ASGITransport(app=b), base_url="http://b") as cb:
         assert (await cb.get("/pages")).json() == []
+
+
+@pytest.fixture(params=["127.0.0.1", "192.0.2.10"], ids=["loopback", "network"])
+async def listening(request: pytest.FixtureRequest) -> AsyncIterator[httpx2.AsyncClient]:
+    # The in-process transport reports the URL's host as the ASGI `server`, which is what uvicorn
+    # reports for the address a connection arrived on. 192.0.2.10 stands for this computer's network
+    # address, where a Pager started with `--host 0.0.0.0` also answers.
+    transport = httpx2.ASGITransport(app=create_pager_app())
+    async with httpx2.AsyncClient(transport=transport, base_url=f"http://{request.param}:8100") as client:
+        yield client
+
+
+async def test_requests_to_its_own_address_are_served(listening: httpx2.AsyncClient) -> None:
+    for headers in ({}, {"host": "localhost:8100"}):
+        response = await listening.get("/oncall/api", headers=headers)
+        assert response.status_code == 200
+        assert response.json()["service"] == "api"
+
+
+@pytest.mark.parametrize("path", ["/oncall/api", "/pages"])
+async def test_a_forged_host_cannot_read(listening: httpx2.AsyncClient, path: str) -> None:
+    # DNS rebinding: a page on evil.example re-resolves its name to this computer and reads the rota.
+    response = await listening.get(path, headers={"host": "evil.example:8100"})
+    assert response.status_code == 421
+    assert "@example.com" not in response.text
+
+
+async def test_a_foreign_origin_cannot_send_a_page(listening: httpx2.AsyncClient) -> None:
+    # A browser sends a text/plain POST to another site without asking that site first.
+    response = await listening.post(
+        "/pages",
+        content=b'{"service": "api", "message": "wake up"}',
+        headers={"origin": "http://evil.example", "content-type": "text/plain"},
+    )
+    assert response.status_code == 403
+    assert (await listening.get("/pages")).json() == []
 
 
 def test_spec_names_every_operation() -> None:
