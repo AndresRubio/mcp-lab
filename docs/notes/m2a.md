@@ -214,6 +214,12 @@ address that uvicorn reports per connection), so with `--host 0.0.0.0` a request
 still checked while one that arrives on any other interface skips the Host check, and skips the Origin
 check unless its Host header is loopback. Binding beyond loopback should therefore wait for M2b auth.
 
+The Pager demo has the same guard over its whole app, because the gateway's redaction does not cover a
+page that calls the Pager directly (`test_a_forged_host_cannot_read`,
+`test_a_foreign_origin_cannot_send_a_page`). Unlike the gateway, `POST /pages` reads its body as JSON
+whatever the content type, so no preflight protects it: a page served from another loopback port can
+still send a page, though it cannot read the answer.
+
 ## Pager and registry details
 - Pager's `POST /pages` validates its input: a malformed body gets 422 and an unknown service gets
   404, and neither creates a page (`test_bad_page_requests_get_a_detail_and_create_nothing`,
