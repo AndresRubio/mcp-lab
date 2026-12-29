@@ -215,10 +215,13 @@ still checked while one that arrives on any other interface skips the Host check
 check unless its Host header is loopback. Binding beyond loopback should therefore wait for M2b auth.
 
 The Pager demo has the same guard over its whole app, because the gateway's redaction does not cover a
-page that calls the Pager directly (`test_a_forged_host_cannot_read`,
-`test_a_foreign_origin_cannot_send_a_page`). Unlike the gateway, `POST /pages` reads its body as JSON
-whatever the content type, so no preflight protects it: a page served from another loopback port can
-still send a page, though it cannot read the answer.
+page that calls the Pager directly. It runs in "strict" mode, which also checks requests that arrive on
+a network address, so `--host 0.0.0.0` is covered (`test_a_forged_host_cannot_read`,
+`test_a_foreign_origin_cannot_send_a_page`). In return, a host name such as `my-mac.local` gets a 421,
+while the IP address works. The guard stops web pages only: the Pager has no login, so with
+`--host 0.0.0.0` any program on the network can read the rota. Unlike the gateway, `POST /pages` reads
+its body as JSON whatever the content type, so no preflight protects it: a page served from another
+loopback port can still send a page, though it cannot read the answer.
 
 ## Pager and registry details
 - Pager's `POST /pages` validates its input: a malformed body gets 422 and an unknown service gets
