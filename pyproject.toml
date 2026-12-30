@@ -2,6 +2,7 @@
 name = "mcp-lab"
 version = "0.1.0"
 description = "A living lab for MCP 2026-07-28, agent protocols and how to test them"
+license = "MIT"
 requires-python = ">=3.13"
 dependencies = [
     "mcp-gateway",

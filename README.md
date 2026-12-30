@@ -129,3 +129,7 @@ revisit. See [`docs/notes/m2a.md`](docs/notes/m2a.md) for the design and its kno
 | Freshness | `bash scripts/freshness.sh` | flags each pin behind its latest release: the spec date, `mcp`, `fastmcp`, the conformance suite and the Inspector (CI runs it monthly) |
 
 Notes for each milestone are in [`docs/notes/`](docs/notes/).
+
+## Licence
+
+MIT. See [`LICENSE`](LICENSE).
