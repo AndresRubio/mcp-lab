@@ -136,64 +136,61 @@ async def test_raw_2026_request_needs_no_session(raw: httpx2.AsyncClient) -> Non
     assert tools == {"list_incidents", "get_service_status", "restart_service", "run_diagnostics"}
 
 
-# The in-process transport reports the URL's host as the ASGI `server`, which is what uvicorn
-# reports for a socket bound to 127.0.0.1. That makes FastMCP's "auto" Host/Origin guard apply.
-LOOPBACK = "http://127.0.0.1:8080"
-
-
-@pytest.fixture
-async def loopback(app: Starlette) -> AsyncIterator[httpx2.AsyncClient]:
-    async with httpx2.AsyncClient(transport=StreamingASGITransport(app), base_url=LOOPBACK) as client:
+@pytest.fixture(params=["127.0.0.1", "192.0.2.10"], ids=["loopback", "network"])
+async def listening(app: Starlette, request: pytest.FixtureRequest) -> AsyncIterator[httpx2.AsyncClient]:
+    # The in-process transport reports the URL's host as the ASGI `server`, which is what uvicorn
+    # reports for the address a connection arrived on. 192.0.2.10 stands for this computer's network
+    # address, where a gateway started with `--host 0.0.0.0` also answers.
+    transport = StreamingASGITransport(app)
+    async with httpx2.AsyncClient(transport=transport, base_url=f"http://{request.param}:8080") as client:
         yield client
 
 
-async def test_a_loopback_request_with_its_own_host_is_served(loopback: httpx2.AsyncClient) -> None:
+async def test_a_request_to_its_own_address_is_served(listening: httpx2.AsyncClient) -> None:
     body, headers = _raw_request("tools/list")
-    for host in ("127.0.0.1:8080", "localhost:8080"):
-        response = await loopback.post("/opsdesk/mcp", json=body, headers={**headers, "host": host})
+    for host in ({}, {"host": "localhost:8080"}):
+        response = await listening.post("/opsdesk/mcp", json=body, headers={**headers, **host})
         assert response.status_code == 200
         assert "list_incidents" in {t["name"] for t in _payload(response)["result"]["tools"]}
 
 
-async def test_a_forged_host_is_rejected(loopback: httpx2.AsyncClient) -> None:
-    # DNS rebinding: a page on evil.example re-resolves its name to 127.0.0.1 and posts to the gateway.
+async def test_a_forged_host_is_rejected(listening: httpx2.AsyncClient) -> None:
+    # DNS rebinding: a page on evil.example re-resolves its name to this computer and posts to the gateway.
     body, headers = _raw_request("tools/list")
-    response = await loopback.post(
+    response = await listening.post(
         "/opsdesk/mcp", json=body, headers={**headers, "host": "evil.example:8080"}
     )
     assert response.status_code == 421
 
 
-async def test_a_forged_origin_is_rejected(loopback: httpx2.AsyncClient) -> None:
+async def test_a_forged_origin_is_rejected(listening: httpx2.AsyncClient) -> None:
     body, headers = _raw_request("tools/list")
-    response = await loopback.post(
+    response = await listening.post(
         "/opsdesk/mcp", json=body, headers={**headers, "origin": "http://evil.example"}
     )
     assert response.status_code == 403
 
 
-async def test_healthz_serves_a_loopback_request_with_its_own_host(loopback: httpx2.AsyncClient) -> None:
-    for host in ("127.0.0.1:8080", "localhost:8080"):
-        response = await loopback.get("/healthz", headers={"host": host})
+async def test_healthz_serves_a_request_to_its_own_address(listening: httpx2.AsyncClient) -> None:
+    for headers in ({}, {"host": "localhost:8080"}):
+        response = await listening.get("/healthz", headers=headers)
         assert response.status_code == 200
         assert response.json() == {"status": "ok", "servers": ["opsdesk", "pager"]}
 
 
-async def test_healthz_rejects_a_forged_host(loopback: httpx2.AsyncClient) -> None:
+async def test_healthz_rejects_a_forged_host(listening: httpx2.AsyncClient) -> None:
     # A rebound page could otherwise read the server names.
-    response = await loopback.get("/healthz", headers={"host": "evil.example:8080"})
+    response = await listening.get("/healthz", headers={"host": "evil.example:8080"})
     assert response.status_code == 421
 
 
-async def test_healthz_rejects_a_forged_origin(loopback: httpx2.AsyncClient) -> None:
-    response = await loopback.get(
-        "/healthz", headers={"host": "127.0.0.1:8080", "origin": "http://evil.example"}
-    )
+async def test_healthz_rejects_a_forged_origin(listening: httpx2.AsyncClient) -> None:
+    response = await listening.get("/healthz", headers={"origin": "http://evil.example"})
     assert response.status_code == 403
 
 
-async def test_a_non_get_healthz_gets_405_before_any_host_check(loopback: httpx2.AsyncClient) -> None:
-    response = await loopback.post("/healthz", headers={"host": "evil.example:8080"})
+async def test_a_non_get_healthz_gets_405_before_any_host_check(listening: httpx2.AsyncClient) -> None:
+    response = await listening.post("/healthz", headers={"host": "evil.example:8080"})
     assert response.status_code == 405
     assert "opsdesk" not in response.text
     assert "pager" not in response.text

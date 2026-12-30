@@ -198,28 +198,35 @@ to digits are out of scope (see `gateway/redaction.py`).
 ## Host and Origin checks
 The gateway validates `Host` and `Origin` on each `/<name>/mcp` endpoint and on `GET /healthz`, as the
 Streamable HTTP spec requires against DNS rebinding. Each `http_app` is built with
-`host_origin_protection="auto"`, and `/healthz` is wrapped in the same FastMCP
-`HostOriginGuardMiddleware` in "auto" mode, because it lists the server names. Both answer a foreign
-`Host` with 421 and a foreign `Origin` with 403 (`test_a_forged_host_is_rejected`,
-`test_a_forged_origin_is_rejected`, `test_a_loopback_request_with_its_own_host_is_served`,
+`host_origin_protection=True`, which selects "strict" mode of FastMCP's `HostOriginGuardMiddleware`,
+and `/healthz` is wrapped in the same guard in the same mode, because it lists the server names. Both
+answer a foreign `Host` with 421 and a foreign `Origin` with 403 (`test_a_forged_host_is_rejected`,
+`test_a_forged_origin_is_rejected`, `test_a_request_to_its_own_address_is_served`,
 `test_healthz_rejects_a_forged_host`, `test_healthz_rejects_a_forged_origin`,
-`test_healthz_serves_a_loopback_request_with_its_own_host`). Unknown paths get a plain 404 and a
+`test_healthz_serves_a_request_to_its_own_address`). Unknown paths get a plain 404 and a
 non-GET `/healthz` a 405 before any check runs; neither response carries data. When the request's
 `Host` is loopback, the guard also accepts any loopback `Origin` on any scheme and port, so a page
 served from `http://localhost:3000` passes. A browser still cannot use that: the endpoint takes only
 `application/json` bodies, which need a CORS preflight, and the preflight `OPTIONS` gets a 405 with
-no `Access-Control-Allow-Origin` header. FastMCP's
-"auto" mode checks only requests whose connection arrived on a loopback address (the ASGI `server`
-address that uvicorn reports per connection), so with `--host 0.0.0.0` a request over 127.0.0.1 is
-still checked while one that arrives on any other interface skips the Host check, and skips the Origin
-check unless its Host header is loopback. Binding beyond loopback should therefore wait for M2b auth.
+no `Access-Control-Allow-Origin` header.
+
+"Strict" mode checks every request, so `--host 0.0.0.0` is covered; "auto" mode would check only
+requests that arrive on a loopback address. The accepted `Host` values, on any port, are `localhost`,
+`127.0.0.1`, `::1` and the address the connection arrived on (the ASGI `server` address that uvicorn
+reports per connection). An `Origin`, when sent, must match the request's own scheme, host and port,
+apart from the loopback case above. So a client that uses a host name such as `my-mac.local` gets a
+421, even when the gateway was started with `--host my-mac.local`, and so does one behind a proxy or a
+container's port mapping that passes on a `Host` the gateway's own socket does not have. Use the IP
+address. `FASTMCP_HTTP_ALLOWED_HOSTS='["my-mac.local"]'` adds names for the MCP endpoints, but
+`/healthz` does not read it.
+
+The guard stops web pages only: the gateway has no login, so with `--host 0.0.0.0` any program on the
+network can call it. Binding beyond loopback should therefore wait for M2b auth.
 
 The Pager demo has the same guard over its whole app, because the gateway's redaction does not cover a
-page that calls the Pager directly. It runs in "strict" mode, which also checks requests that arrive on
-a network address, so `--host 0.0.0.0` is covered (`test_a_forged_host_cannot_read`,
-`test_a_foreign_origin_cannot_send_a_page`). In return, a host name such as `my-mac.local` gets a 421,
-while the IP address works. The guard stops web pages only: the Pager has no login, so with
-`--host 0.0.0.0` any program on the network can read the rota. Unlike the gateway, `POST /pages` reads
+page that calls the Pager directly (`test_a_forged_host_cannot_read`,
+`test_a_foreign_origin_cannot_send_a_page`). The Pager has no login either, so with `--host 0.0.0.0`
+any program on the network can read the rota. Unlike the gateway, `POST /pages` reads
 its body as JSON whatever the content type, so no preflight protects it: a page served from another
 loopback port can still send a page, though it cannot read the answer.
 

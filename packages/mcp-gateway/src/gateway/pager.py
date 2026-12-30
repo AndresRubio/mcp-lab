@@ -109,9 +109,9 @@ def create_pager_app() -> Starlette:
     """A fresh Pager API with its own, empty list of pages.
 
     Every route validates `Host` and `Origin`, so another site's web page can neither read the rota
-    through DNS rebinding nor send a page. The guard is the gateway's (see `create_app`) in "strict"
-    mode, which also checks requests that arrive on a network address, as with `--host 0.0.0.0`. A
-    page served from this computer can still send one (see `docs/notes/m2a.md`).
+    through DNS rebinding nor send a page. The guard is the gateway's (see `create_app`), and it also
+    checks requests that arrive on a network address, as with `--host 0.0.0.0`. A page served from
+    this computer can still send one (see `docs/notes/m2a.md`).
     """
     pages: list[dict[str, Any]] = []
 
