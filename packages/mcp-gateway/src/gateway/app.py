@@ -153,11 +153,13 @@ def create_app(
 
     `on_shutdown` runs after every mounted app's lifespan has exited (e.g. `targets.aclose`).
     Every `/<name>/mcp` endpoint and `/healthz` validate `Host` and `Origin` against DNS rebinding
-    with FastMCP's `HostOriginGuardMiddleware` in "auto" mode, which checks only requests that
-    arrive on a loopback address.
+    with FastMCP's `HostOriginGuardMiddleware` in "strict" mode, which also checks requests that
+    arrive on a network address, as with `--host 0.0.0.0`. It stops web pages, not other programs:
+    the gateway has no login (see `docs/notes/m2a.md`).
     """
+    # `True` is how `http_app` spells the guard's "strict" mode.
     apps = {
-        name: server.http_app(path="/mcp", host_origin_protection="auto") for name, server in servers.items()
+        name: server.http_app(path="/mcp", host_origin_protection=True) for name, server in servers.items()
     }
 
     # Starlette does not run a mounted app's lifespan, and each FastMCP app needs its own to
@@ -176,7 +178,7 @@ def create_app(
         return JSONResponse({"status": "ok", "servers": list(apps)})
 
     # /healthz names the servers, so it gets the same guard the MCP endpoints get.
-    guarded_healthz = HostOriginGuardMiddleware(request_response(healthz), mode="auto")
+    guarded_healthz = HostOriginGuardMiddleware(request_response(healthz), mode="strict")
     routes: list[BaseRoute] = [Route("/healthz", guarded_healthz, methods=["GET"])]
     routes += [Mount(f"/{name}", app=sub_app) for name, sub_app in apps.items()]
     return Starlette(routes=routes, lifespan=lifespan)
