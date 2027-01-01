@@ -7,7 +7,7 @@ requires-python = ">=3.13"
 dependencies = [
     "anyio==4.15.1",
     "fastmcp==4.2.11",
-    "httpx2==2.16.0",
+    "httpx2==2.18.4",
     "mcp==2.4.1",
     "mcp-types==2.4.1",
     "pydantic==2.14.4",
