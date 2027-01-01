@@ -191,7 +191,11 @@ content is empty (`test_input_required_round_passes_through_untouched`).
 The regex runs in linear time (`test_adversarial_inputs_run_in_linear_time`). It redacts the whole
 RFC 5322 (Internet Message Format) local part, entered only at the start of its run, and errs
 toward over-redaction: in `?to=jane@example.com` the `?to=` goes too. Version specs like
-`lodash@4.17.21` are left alone because the top-level domain (TLD) must be letters. IP-literal
+`lodash@4.17.21` are left alone because the top-level domain (TLD) must be letters. A combining
+mark counts as part of the letter before it, so an address written in NFD (Normalization Form D:
+`é` as `e` plus U+0301) is redacted like its composed form
+(`test_addresses_with_decomposed_accents_are_redacted_in_full`). The text itself is not
+normalized, because that would change every string that passes through the gateway. IP-literal
 domains, dotless hosts, quoted local parts, percent-encoded `@`, punycode TLD tails and TLDs glued
 to digits are out of scope (see `gateway/redaction.py`).
 
