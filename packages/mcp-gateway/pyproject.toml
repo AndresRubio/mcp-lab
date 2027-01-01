@@ -5,7 +5,7 @@ description = "An MCP gateway: registry-governed proxy with redaction and per-ca
 license = "MIT"
 requires-python = ">=3.13"
 dependencies = [
-    "anyio==4.15.1",
+    "anyio==4.16.0",
     "fastmcp==4.2.11",
     "httpx2==2.16.0",
     "mcp==2.4.1",
