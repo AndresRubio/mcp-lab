@@ -150,3 +150,12 @@ def test_letters_that_need_a_combining_mark_in_every_form_are_redacted() -> None
 
 def test_a_combining_mark_does_not_turn_a_version_into_an_address() -> None:
     assert redact("pkg@1.2.3\u0301") == "pkg@1.2.3\u0301"
+
+
+@pytest.mark.parametrize("text", ["x@a.b\u0301", "pkg@1.2.x\u0301", "x@a.b\u0301\u0302"])
+def test_a_combining_mark_does_not_count_as_the_second_letter_of_a_tld(text: str) -> None:
+    assert redact(text) == text
+
+
+def test_a_tld_whose_first_letter_carries_a_mark_is_redacted() -> None:
+    assert redact("contact jane@example.e\u0301s now") == "contact [REDACTED:email] now"

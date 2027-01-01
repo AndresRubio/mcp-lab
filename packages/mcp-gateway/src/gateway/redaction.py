@@ -15,7 +15,8 @@ E-mail matching rules:
 - Combining marks count as part of the letter they follow, in the local part, the labels and the TLD.
   `\\w` does not match them, so without this an address in NFD (Normalization Form D, where `é` is `e`
   plus U+0301) or in a script that always uses marks, such as Devanagari, would stay visible. A mark
-  uses one of a label's 63 characters.
+  uses one of a label's 63 characters. In the TLD a mark uses one of the 63 characters too, but it is
+  not one of the two letters the TLD needs: `x@a.b` plus U+0301 is left alone, like `x@a.b`.
 
 Out of scope:
 
@@ -56,7 +57,8 @@ _ATEXT = _WORD + r"!#$%&'*+/=?^`{|}~.-"
 EMAIL = re.compile(
     rf"(?<![{_ATEXT}])[{_ATEXT}]++"  # local part: the full atext run, entered only at its start
     rf"@(?:[{_WORD}-]{{1,63}}+\.)+"  # domain labels, each followed by a dot
-    rf"[^\W\d_](?:[^\W\d_]|[{_MARKS}]){{1,62}}+"  # TLD: starts with a letter, no digits (`pkg@1.2.3`)
+    rf"(?=[^\W\d_][{_MARKS}]*+[^\W\d_])"  # TLD: two letters at least, whatever marks the first carries
+    rf"[^\W\d_](?:[^\W\d_]|[{_MARKS}]){{1,62}}+"  # and no digits, so `pkg@1.2.3` does not match
 )
 
 
