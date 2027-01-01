@@ -1,6 +1,7 @@
 import random
 import string
 import time
+import unicodedata
 
 import pytest
 
@@ -122,3 +123,30 @@ def test_random_addresses_in_random_text_are_fully_redacted() -> None:
         before = "".join(rng.choices(_FILLER, k=rng.randint(0, 40))) + rng.choice(_SEPARATORS)
         after = rng.choice(_SEPARATORS) + "".join(rng.choices(_FILLER, k=rng.randint(0, 40)))
         assert redact(before + address + after) == before + REDACTED_EMAIL + after, address
+
+
+# NFD (Normalization Form D) writes an accented letter as the base letter plus a combining mark, which
+# `\w` does not match. macOS file names and text copied out of some PDFs arrive in this form.
+@pytest.mark.parametrize(
+    "address",
+    [
+        pytest.param("josé@example.com", id="mark-ends-the-local-part"),
+        pytest.param("peña@correo.es", id="mark-inside-the-local-part"),
+        pytest.param("maría.garcía@empresa.es", id="marks-in-two-atoms"),
+        pytest.param("jane@bücher.de", id="mark-in-a-domain-label"),
+        pytest.param("jane@example.québec", id="mark-in-the-tld"),
+    ],
+)
+def test_addresses_with_decomposed_accents_are_redacted_in_full(address: str) -> None:
+    decomposed = unicodedata.normalize("NFD", address)
+    assert decomposed != address
+    assert redact(f"contact {decomposed} now") == "contact [REDACTED:email] now"
+
+
+def test_letters_that_need_a_combining_mark_in_every_form_are_redacted() -> None:
+    # Devanagari vowel signs are marks even in composed text, so no normalization would help here.
+    assert redact("contact नमस्ते@example.com now") == "contact [REDACTED:email] now"
+
+
+def test_a_combining_mark_does_not_turn_a_version_into_an_address() -> None:
+    assert redact("pkg@1.2.3\u0301") == "pkg@1.2.3\u0301"

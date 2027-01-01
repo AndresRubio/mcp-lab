@@ -12,6 +12,10 @@ E-mail matching rules:
 - Domain: one or more labels of 1-63 word characters or hyphens, each followed by a dot, then a top-level
   domain (TLD) of 2-63 letters with no digits. Version specs such as `lodash@4.17.21` are therefore left
   alone.
+- Combining marks count as part of the letter they follow, in the local part, the labels and the TLD.
+  `\\w` does not match them, so without this an address in NFD (Normalization Form D, where `é` is `e`
+  plus U+0301) or in a script that always uses marks, such as Devanagari, would stay visible. A mark
+  uses one of a label's 63 characters.
 
 Out of scope:
 
@@ -26,15 +30,33 @@ leaves them alone. Tuples, sets and other containers are not recursed: the input
 """
 
 import re
+import sys
+import unicodedata
 from typing import Any, cast
 
 REDACTED_EMAIL = "[REDACTED:email]"
 
-_ATEXT = r"\w!#$%&'*+/=?^`{|}~.-"
+
+def _combining_marks() -> str:
+    """Character-class ranges for every Unicode combining mark (the general categories M*)."""
+    ranges: list[tuple[int, int]] = []
+    for code in range(sys.maxunicode + 1):
+        if not unicodedata.category(chr(code)).startswith("M"):
+            continue
+        if ranges and ranges[-1][1] == code - 1:
+            ranges[-1] = (ranges[-1][0], code)
+        else:
+            ranges.append((code, code))
+    return "".join(f"\\U{first:08x}-\\U{last:08x}" for first, last in ranges)
+
+
+_MARKS = _combining_marks()
+_WORD = rf"\w{_MARKS}"
+_ATEXT = _WORD + r"!#$%&'*+/=?^`{|}~.-"
 EMAIL = re.compile(
     rf"(?<![{_ATEXT}])[{_ATEXT}]++"  # local part: the full atext run, entered only at its start
-    r"@(?:[\w-]{1,63}+\.)+"  # domain labels, each followed by a dot
-    r"[^\W\d_]{2,63}+"  # TLD: letters only, so `pkg@1.2.3` does not match
+    rf"@(?:[{_WORD}-]{{1,63}}+\.)+"  # domain labels, each followed by a dot
+    rf"[^\W\d_](?:[^\W\d_]|[{_MARKS}]){{1,62}}+"  # TLD: starts with a letter, no digits (`pkg@1.2.3`)
 )
 
 
